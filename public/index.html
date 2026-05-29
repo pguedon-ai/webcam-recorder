@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Webcam Recorder</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f13;
+      color: #e2e2e2;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #1a1a24;
+      border-bottom: 1px solid #2e2e3e;
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    header h1 { font-size: 1.4rem; font-weight: 600; color: #a78bfa; }
+    header span { color: #6b7280; font-size: 0.9rem; }
+
+    main { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+
+    /* ── RECORDER ── */
+    .recorder-section {
+      background: #1a1a24;
+      border: 1px solid #2e2e3e;
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 2.5rem;
+    }
+    .recorder-section h2 { font-size: 1.1rem; color: #c4b5fd; margin-bottom: 1rem; }
+
+    .webcam-wrapper {
+      position: relative;
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    #webcamPreview {
+      width: 480px;
+      max-width: 100%;
+      aspect-ratio: 16/9;
+      background: #0f0f13;
+      border-radius: 8px;
+      border: 2px solid #2e2e3e;
+      object-fit: cover;
+    }
+    #webcamPreview.recording { border-color: #ef4444; }
+
+    .rec-indicator {
+      display: none;
+      position: absolute;
+      top: 12px; left: 12px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 20px;
+      animation: blink 1s infinite;
+    }
+    .rec-indicator.visible { display: block; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      justify-content: flex-start;
+      padding-top: 0.25rem;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 0.6rem 1.2rem;
+      transition: opacity .15s, transform .1s;
+    }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+    button:not(:disabled):hover { opacity: .85; }
+    button:not(:disabled):active { transform: scale(.97); }
+
+    #btnStart  { background: #7c3aed; color: #fff; }
+    #btnStop   { background: #ef4444; color: #fff; }
+    #btnUpload { background: #059669; color: #fff; }
+
+    .title-input {
+      background: #0f0f13;
+      border: 1px solid #3e3e5e;
+      border-radius: 8px;
+      color: #e2e2e2;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.9rem;
+      width: 100%;
+    }
+    .title-input:focus { outline: 2px solid #7c3aed; }
+
+    #statusMsg {
+      font-size: 0.85rem;
+      color: #6b7280;
+      min-height: 1.2em;
+    }
+    #statusMsg.ok  { color: #34d399; }
+    #statusMsg.err { color: #f87171; }
+
+    /* timer */
+    #timer { font-size: 1.1rem; color: #ef4444; font-variant-numeric: tabular-nums; min-height: 1.4em; }
+
+    /* playback preview */
+    #playbackPreview {
+      display: none;
+      width: 480px;
+      max-width: 100%;
+      aspect-ratio: 16/9;
+      background: #000;
+      border-radius: 8px;
+      border: 2px solid #2e2e3e;
+    }
+
+    /* ── GALLERY ── */
+    .gallery-section h2 { font-size: 1.1rem; color: #c4b5fd; margin-bottom: 1.25rem; }
+
+    .video-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .video-card {
+      background: #1a1a24;
+      border: 1px solid #2e2e3e;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .video-card video {
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: #000;
+      display: block;
+    }
+    .video-card-body {
+      padding: 0.85rem 1rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    .video-card-body h3 { font-size: 0.95rem; color: #e2e2e2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .video-meta { font-size: 0.78rem; color: #6b7280; display: flex; gap: 1rem; }
+    .btn-delete {
+      margin-top: 0.5rem;
+      align-self: flex-start;
+      background: transparent;
+      border: 1px solid #3e2e2e;
+      color: #f87171;
+      font-size: 0.78rem;
+      padding: 0.3rem 0.75rem;
+      border-radius: 6px;
+    }
+    .btn-delete:hover { background: #3e1e1e; }
+
+    .empty-state {
+      text-align: center;
+      color: #4b5563;
+      padding: 3rem 1rem;
+      font-size: 0.95rem;
+    }
+
+    .upload-progress {
+      display: none;
+      width: 100%;
+      height: 6px;
+      background: #2e2e3e;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 0.25rem;
+    }
+    .upload-progress-bar {
+      height: 100%;
+      background: #7c3aed;
+      width: 0%;
+      transition: width 0.2s;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🎥 Webcam Recorder</h1>
+  <span>Enregistre, publie et regarde tes vidéos</span>
+</header>
+
+<main>
+  <!-- RECORDER -->
+  <section class="recorder-section">
+    <h2>Nouvel enregistrement</h2>
+    <div class="webcam-wrapper">
+      <div style="position:relative;display:inline-block;">
+        <video id="webcamPreview" autoplay muted playsinline></video>
+        <div class="rec-indicator" id="recIndicator">● REC</div>
+      </div>
+      <video id="playbackPreview" controls></video>
+
+      <div class="controls">
+        <input class="title-input" id="titleInput" type="text" placeholder="Titre de la vidéo..." />
+        <button id="btnStart">▶ Démarrer</button>
+        <button id="btnStop" disabled>■ Arrêter</button>
+        <button id="btnUpload" disabled>⬆ Publier</button>
+        <div class="upload-progress" id="uploadProgress">
+          <div class="upload-progress-bar" id="uploadProgressBar"></div>
+        </div>
+        <div id="timer"></div>
+        <div id="statusMsg"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GALLERY -->
+  <section class="gallery-section">
+    <h2>Vidéos publiées</h2>
+    <div class="video-grid" id="videoGrid">
+      <div class="empty-state">Chargement…</div>
+    </div>
+  </section>
+</main>
+
+<script>
+  // ── DOM refs ──
+  const webcamPreview    = document.getElementById('webcamPreview');
+  const playbackPreview  = document.getElementById('playbackPreview');
+  const btnStart         = document.getElementById('btnStart');
+  const btnStop          = document.getElementById('btnStop');
+  const btnUpload        = document.getElementById('btnUpload');
+  const titleInput       = document.getElementById('titleInput');
+  const statusMsg        = document.getElementById('statusMsg');
+  const timerEl          = document.getElementById('timer');
+  const recIndicator     = document.getElementById('recIndicator');
+  const videoGrid        = document.getElementById('videoGrid');
+  const uploadProgress   = document.getElementById('uploadProgress');
+  const uploadProgressBar= document.getElementById('uploadProgressBar');
+
+  let mediaStream = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let recordedBlob = null;
+  let timerInterval = null;
+  let timerSeconds = 0;
+  let recordingStart = null;
+
+  // ── Helpers ──
+  function setStatus(msg, type = '') {
+    statusMsg.textContent = msg;
+    statusMsg.className = type;
+  }
+
+  function formatTime(s) {
+    const m = Math.floor(s / 60).toString().padStart(2, '0');
+    const ss = (s % 60).toString().padStart(2, '0');
+    return `${m}:${ss}`;
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  }
+
+  function formatDate(str) {
+    return new Date(str).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  // ── Init webcam ──
+  async function initWebcam() {
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      webcamPreview.srcObject = mediaStream;
+      setStatus('Webcam prête.');
+    } catch (e) {
+      setStatus('Impossible d\'accéder à la webcam : ' + e.message, 'err');
+      btnStart.disabled = true;
+    }
+  }
+
+  // ── Start recording ──
+  btnStart.addEventListener('click', () => {
+    if (!mediaStream) return;
+
+    recordedChunks = [];
+    recordedBlob = null;
+    playbackPreview.style.display = 'none';
+    playbackPreview.src = '';
+
+    const mimeType = getSupportedMimeType();
+    const options = mimeType ? { mimeType } : {};
+
+    mediaRecorder = new MediaRecorder(mediaStream, options);
+    mediaRecorder.ondataavailable = e => {
+      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+    };
+    mediaRecorder.onstop = onRecordingStop;
+    mediaRecorder.start(250); // collect chunks every 250ms
+
+    recordingStart = Date.now();
+    timerSeconds = 0;
+    timerEl.textContent = formatTime(0);
+    timerInterval = setInterval(() => {
+      timerSeconds++;
+      timerEl.textContent = formatTime(timerSeconds);
+    }, 1000);
+
+    webcamPreview.classList.add('recording');
+    recIndicator.classList.add('visible');
+    btnStart.disabled = true;
+    btnStop.disabled = false;
+    btnUpload.disabled = true;
+    setStatus('Enregistrement en cours…');
+  });
+
+  // ── Stop recording ──
+  btnStop.addEventListener('click', () => {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+    }
+    clearInterval(timerInterval);
+    webcamPreview.classList.remove('recording');
+    recIndicator.classList.remove('visible');
+    btnStop.disabled = true;
+  });
+
+  function onRecordingStop() {
+    const mimeType = mediaRecorder.mimeType || 'video/webm';
+    recordedBlob = new Blob(recordedChunks, { type: mimeType });
+
+    const url = URL.createObjectURL(recordedBlob);
+    playbackPreview.src = url;
+    playbackPreview.style.display = 'block';
+
+    btnStart.disabled = false;
+    btnUpload.disabled = false;
+    setStatus(`Enregistrement terminé (${formatSize(recordedBlob.size)}). Vérifiez la vidéo avant de publier.`, 'ok');
+  }
+
+  // ── Upload ──
+  btnUpload.addEventListener('click', async () => {
+    if (!recordedBlob) return;
+
+    const title = titleInput.value.trim() || `Vidéo du ${new Date().toLocaleDateString('fr-FR')}`;
+    const ext = recordedBlob.type.includes('mp4') ? '.mp4' : '.webm';
+    const duration = timerSeconds;
+
+    const formData = new FormData();
+    formData.append('video', recordedBlob, `recording${ext}`);
+    formData.append('title', title);
+    formData.append('duration', duration);
+
+    btnUpload.disabled = true;
+    uploadProgress.style.display = 'block';
+    uploadProgressBar.style.width = '0%';
+    setStatus('Publication en cours…');
+
+    try {
+      await uploadWithProgress(formData);
+      setStatus('Vidéo publiée avec succès !', 'ok');
+      titleInput.value = '';
+      recordedBlob = null;
+      recordedChunks = [];
+      playbackPreview.style.display = 'none';
+      timerEl.textContent = '';
+      loadVideos();
+    } catch (e) {
+      setStatus('Erreur : ' + e.message, 'err');
+      btnUpload.disabled = false;
+    } finally {
+      uploadProgress.style.display = 'none';
+    }
+  });
+
+  function uploadWithProgress(formData) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.upload.addEventListener('progress', e => {
+        if (e.lengthComputable) {
+          uploadProgressBar.style.width = Math.round((e.loaded / e.total) * 100) + '%';
+        }
+      });
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(JSON.parse(xhr.responseText));
+        } else {
+          reject(new Error(`HTTP ${xhr.status}`));
+        }
+      });
+      xhr.addEventListener('error', () => reject(new Error('Erreur réseau')));
+      xhr.open('POST', '/api/upload');
+      xhr.send(formData);
+    });
+  }
+
+  // ── Gallery ──
+  async function loadVideos() {
+    try {
+      const res = await fetch('/api/videos');
+      const videos = await res.json();
+
+      if (!videos.length) {
+        videoGrid.innerHTML = '<div class="empty-state">Aucune vidéo publiée pour l\'instant.</div>';
+        return;
+      }
+
+      videoGrid.innerHTML = videos.map(v => `
+        <div class="video-card" id="card-${v.id}">
+          <video controls preload="metadata" src="/videos/${encodeURIComponent(v.filename)}"></video>
+          <div class="video-card-body">
+            <h3 title="${escHtml(v.title)}">${escHtml(v.title)}</h3>
+            <div class="video-meta">
+              <span>${formatDate(v.created_at)}</span>
+              ${v.size ? `<span>${formatSize(v.size)}</span>` : ''}
+              ${v.duration ? `<span>${formatTime(Math.round(v.duration))}</span>` : ''}
+            </div>
+            <button class="btn-delete" onclick="deleteVideo(${v.id})">Supprimer</button>
+          </div>
+        </div>
+      `).join('');
+    } catch (e) {
+      videoGrid.innerHTML = '<div class="empty-state">Erreur lors du chargement des vidéos.</div>';
+    }
+  }
+
+  async function deleteVideo(id) {
+    if (!confirm('Supprimer cette vidéo définitivement ?')) return;
+    try {
+      const res = await fetch(`/api/videos/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Erreur serveur');
+      document.getElementById(`card-${id}`)?.remove();
+      if (!videoGrid.children.length) {
+        videoGrid.innerHTML = '<div class="empty-state">Aucune vidéo publiée pour l\'instant.</div>';
+      }
+    } catch (e) {
+      alert('Erreur lors de la suppression : ' + e.message);
+    }
+  }
+
+  function escHtml(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function getSupportedMimeType() {
+    const types = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+    return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  }
+
+  // ── Init ──
+  initWebcam();
+  loadVideos();
+</script>
+</body>
+</html>

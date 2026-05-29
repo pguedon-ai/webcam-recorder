@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  webcam-recorder:
+    build: .
+    container_name: webcam-recorder
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3015:3000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - TZ=Europe/Paris
+    networks:
+      - app-net
+
+networks:
+  app-net:
+    driver: bridge
